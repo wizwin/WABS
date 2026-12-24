@@ -2,11 +2,29 @@ import multiprocessing
 import os
 import sys
 import glob
+import shutil
 
 if sys.stdout is None:
     sys.stdout = open(os.devnull, "w")
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w")
+
+if '--version' in sys.argv or '-V' in sys.argv:
+    __version__ = "Unknown"
+    try:
+        from backend.app.version import __version__
+    except ImportError:
+        try:
+            from app.version import __version__
+        except ImportError:
+            try:
+                from version import __version__
+            except ImportError:
+                pass
+    print(f"WABS (WiZarD's Archival and Backup Search) v{__version__}")
+    print("Offline archival search and backup manager")
+    print("Copyright (c) 2026 Winny Mathew Kurian (WiZarD)")
+    sys.exit(0)
 
 # Restore original library paths to prevent PyInstaller conflicts with system GUI libraries
 if sys.platform != "win32" and getattr(sys, 'frozen', False) and not os.environ.get("WABS_REEXECUTED"):

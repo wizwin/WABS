@@ -421,7 +421,7 @@ def open_file_path(path: str = Body(..., embed=True)):
                     if hasattr(os, "startfile"):
                         os.startfile(norm_path)
                     else:
-                        subprocess.Popen(f'start "" "{norm_path}"', shell=True)
+                        subprocess.Popen(['explorer', norm_path])
                 except Exception:
                     subprocess.Popen(['explorer', norm_path])
         elif system_name == "Darwin":

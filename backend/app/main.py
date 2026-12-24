@@ -200,16 +200,35 @@ def get_log_path() -> Path:
 
 LOG_FILE_PATH = get_log_path()
 
+from datetime import datetime
+import re
+import threading
+
+_TIMESTAMP_PREFIX_RE = re.compile(r'^(?:\x1b\[[0-9;]*m)*\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}')
+
 class PrintLogger:
     def __init__(self, stream, max_bytes=5*1024*1024):
         self.stream = stream
         self.max_bytes = max_bytes
         self.current_size = 0
+        self._at_line_start = True
+        self._lock = threading.Lock()
         try:
             if LOG_FILE_PATH.exists():
                 self.current_size = LOG_FILE_PATH.stat().st_size
         except Exception:
             pass
+
+    def _add_timestamps(self, data: str) -> str:
+        parts = []
+        for chunk in data.splitlines(keepends=True):
+            if self._at_line_start and chunk.strip() and not _TIMESTAMP_PREFIX_RE.match(chunk):
+                ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
+                parts.append(f"{ts} {chunk}")
+            else:
+                parts.append(chunk)
+            self._at_line_start = chunk.endswith(("\n", "\r"))
+        return "".join(parts)
 
     def rotate(self):
         try:
@@ -225,19 +244,21 @@ class PrintLogger:
     def write(self, data):
         if not data:
             return
-        if self.stream:
-            self.stream.write(data)
-            self.stream.flush()
-        if shared_state.LOGGING_ENABLED:
-            try:
-                data_len = len(data.encode('utf-8'))
-                if self.current_size + data_len > self.max_bytes:
-                    self.rotate()
-                with open(LOG_FILE_PATH, "a", encoding="utf-8") as f:
-                    f.write(data)
-                self.current_size += data_len
-            except Exception:
-                pass
+        with self._lock:
+            formatted = self._add_timestamps(data)
+            if self.stream:
+                self.stream.write(formatted)
+                self.stream.flush()
+            if shared_state.LOGGING_ENABLED:
+                try:
+                    data_len = len(formatted.encode('utf-8'))
+                    if self.current_size + data_len > self.max_bytes:
+                        self.rotate()
+                    with open(LOG_FILE_PATH, "a", encoding="utf-8") as f:
+                        f.write(formatted)
+                    self.current_size += data_len
+                except Exception:
+                    pass
 
     def flush(self):
         if self.stream:

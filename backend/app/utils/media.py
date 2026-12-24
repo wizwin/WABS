@@ -143,7 +143,8 @@ def generate_document_thumbnail(file_path: Path, cached_thumb: Path, theme: str)
         with shared_state.MEMORY_LOCK:
             try:
                 import fitz
-            except ImportError:
+            except Exception as e:
+                print(f"Warning: Failed to import fitz for PDF thumbnail: {e}")
                 fitz = None
         if fitz is not None:
             try:
@@ -176,7 +177,8 @@ def generate_document_thumbnail(file_path: Path, cached_thumb: Path, theme: str)
         with shared_state.MEMORY_LOCK:
             try:
                 import docx
-            except ImportError:
+            except Exception as e:
+                print(f"Warning: Failed to import docx for thumbnail: {e}")
                 docx = None
         if docx is not None:
             try:

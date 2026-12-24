@@ -17,7 +17,8 @@ def _get_cv2():
     try:
         import cv2
         return cv2
-    except ImportError:
+    except Exception as e:
+        logging.warning(f"Failed to import cv2: {e}")
         return None
 
 # State Management
@@ -50,7 +51,8 @@ def _get_fitz():
         try:
             import fitz
             return fitz
-        except ImportError:
+        except Exception as e:
+            logging.warning(f"Failed to import fitz (PyMuPDF): {e}")
             return None
 
 def _get_mutagen():
@@ -58,7 +60,8 @@ def _get_mutagen():
         try:
             import mutagen
             return mutagen
-        except ImportError:
+        except Exception as e:
+            logging.warning(f"Failed to import mutagen: {e}")
             return None
 
 def _get_pefile():
@@ -66,7 +69,8 @@ def _get_pefile():
         try:
             import pefile
             return pefile
-        except ImportError:
+        except Exception as e:
+            logging.warning(f"Failed to import pefile: {e}")
             return None
 
 def _get_filetype():
@@ -74,7 +78,8 @@ def _get_filetype():
         try:
             import filetype
             return filetype
-        except ImportError:
+        except Exception as e:
+            logging.warning(f"Failed to import filetype: {e}")
             return None
 
 def _get_openpyxl():
@@ -82,7 +87,8 @@ def _get_openpyxl():
         try:
             import openpyxl
             return openpyxl
-        except ImportError:
+        except Exception as e:
+            logging.warning(f"Failed to import openpyxl: {e}")
             return None
 
 def _get_docx():
@@ -90,7 +96,8 @@ def _get_docx():
         try:
             import docx
             return docx
-        except ImportError:
+        except Exception as e:
+            logging.warning(f"Failed to import docx: {e}")
             return None
 
 def _get_pptx():
@@ -98,7 +105,8 @@ def _get_pptx():
         try:
             import pptx
             return pptx
-        except ImportError:
+        except Exception as e:
+            logging.warning(f"Failed to import pptx: {e}")
             return None
 
 STOP_WORDS = frozenset({
@@ -761,6 +769,7 @@ Rec:
 
 
 def _process_unified_scanners(run_index: bool = False, run_face: bool = False, run_object: bool = False, run_document: bool = False):
+    enable_logging = False
     try:
         cv2 = _get_cv2()
         fitz = _get_fitz()
@@ -768,7 +777,6 @@ def _process_unified_scanners(run_index: bool = False, run_face: bool = False, r
         pptx = _get_pptx()
         openpyxl = _get_openpyxl()
         filetype = _get_filetype()
-        enable_logging = False
 
         """
         Main routine for processing files through AI scanners and text extraction.
@@ -1049,13 +1057,26 @@ def _process_unified_scanners(run_index: bool = False, run_face: bool = False, r
             backup_configs = cfg.get("backup_configs", [])
             roots = [Path(c.get("backup_path", "")) for c in backup_configs if c.get("backup_path")]
             valid_roots = [r for r in roots if r.exists() and r.is_dir()]
+            global_excluded_str = cfg.get("global_excluded_paths", "")
+            global_excluded_list = [p.strip() for p in global_excluded_str.split(",") if p.strip()]
+            import sys as _sys
+            meipass_dir = os.path.normcase(os.path.abspath(_sys._MEIPASS)) if getattr(_sys, '_MEIPASS', None) else None
             for root_path in valid_roots:
                 log_operation(f"Scanning backup path: {root_path}", user_logs_enabled=enable_logging)
                 if app_state.combined_scanner_stopped or STATE.get("stopped"):
                     break
-                for dirpath, _, filenames in os.walk(str(root_path)):
+                matching_config = next((c for c in backup_configs if c.get("backup_path") and Path(c["backup_path"]) == root_path), {})
+                excluded_str = matching_config.get("excluded_paths", "")
+                backup_excluded_list = [p.strip() for p in excluded_str.split(",") if p.strip()]
+                combined_excluded_set = set(global_excluded_list + backup_excluded_list)
+                for dirpath, dirnames, filenames in os.walk(str(root_path)):
                     if app_state.combined_scanner_stopped or STATE.get("stopped"):
                         break
+                    dirnames[:] = [
+                        d for d in dirnames
+                        if d not in combined_excluded_set
+                        and (not meipass_dir or os.path.normcase(os.path.abspath(os.path.join(dirpath, d))) != meipass_dir)
+                    ]
                     for f in filenames:
                         if app_state.combined_scanner_stopped or STATE.get("stopped"):
                             break
@@ -2593,6 +2614,10 @@ def run():
     """
     Main routine for discovering and indexing files from configured backup paths.
     """
+    cfg = {}
+    enable_logging = False
+    backup_configs = []
+    valid_roots = []
     try:
         cfg = load_config()
         enable_logging = cfg.get("enable_logging", False)

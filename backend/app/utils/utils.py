@@ -1,6 +1,7 @@
 import os
 import platform
 import shutil
+import traceback
 from pathlib import Path
 
 from backend.app.config import load_config

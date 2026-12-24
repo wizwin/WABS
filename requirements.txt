@@ -3,7 +3,7 @@ uvicorn
 sqlalchemy
 pillow
 opencv-python-headless
-pymupdf
+pymupdf==1.28.0
 mutagen
 pefile
 filetype

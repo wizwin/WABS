@@ -10,7 +10,7 @@ def _get_cv2():
     try:
         import cv2
         return cv2
-    except ImportError:
+    except Exception:
         return None
 
 from backend.app.routes.files import preview, _build_item

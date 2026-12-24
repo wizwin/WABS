@@ -18,11 +18,19 @@ try:
 except ImportError:
     pass
 
+# Collect pymupdf resource files (e.g. pymupdf.layout ONNX/YAML configs in newer releases)
+pymupdf_datas = []
+try:
+    from PyInstaller.utils.hooks import collect_data_files
+    pymupdf_datas = collect_data_files('pymupdf')
+except Exception:
+    pass
+
 a = Analysis(
     ['run.py'],
     pathex=['.', 'backend'],
     binaries=[],
-    datas=[('frontend/dist', 'frontend/dist'), ('backend/*.onnx', 'backend'), ('backend/*.txt', 'backend')] + rapidocr_datas,
+    datas=[('frontend/dist', 'frontend/dist'), ('backend/*.onnx', 'backend'), ('backend/*.txt', 'backend')] + rapidocr_datas + pymupdf_datas,
     hiddenimports=[
         'rapidocr_onnxruntime',
         'rapidocr_onnxruntime.utils',
@@ -90,6 +98,58 @@ pyz = PYZ(a.pure)
 # On Windows, set the application icon if present.
 icon_file = 'icon.ico' if (sys.platform.startswith('win') and os.path.exists('icon.ico')) else None
 
+# On Windows, embed version info, app name, and short description into EXE properties.
+win_version_info = None
+if sys.platform.startswith('win'):
+    import re
+    from PyInstaller.utils.win32.versioninfo import (
+        VSVersionInfo, FixedFileInfo, StringFileInfo, StringTable, StringStruct, VarFileInfo, VarStruct
+    )
+
+    app_version = '1.0.0'
+    version_file = os.path.join('backend', 'app', 'version.py')
+    if os.path.exists(version_file):
+        with open(version_file, 'r', encoding='utf-8') as vf:
+            m = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', vf.read())
+            if m:
+                app_version = m.group(1)
+
+    numeric_parts = [int(p) for p in re.findall(r'\d+', app_version)[:4]]
+    while len(numeric_parts) < 4:
+        numeric_parts.append(0)
+    version_tuple = tuple(numeric_parts)
+
+    win_version_info = VSVersionInfo(
+        ffi=FixedFileInfo(
+            filevers=version_tuple,
+            prodvers=version_tuple,
+            mask=0x3f,
+            flags=0x0,
+            OS=0x40004,
+            fileType=0x1,
+            subtype=0x0,
+            date=(0, 0),
+        ),
+        kids=[
+            StringFileInfo([
+                StringTable(
+                    '040904B0',
+                    [
+                        StringStruct('CompanyName', 'Winny Mathew Kurian (WiZarD)'),
+                        StringStruct('FileDescription', 'WABS - Offline archival search and backup manager'),
+                        StringStruct('FileVersion', app_version),
+                        StringStruct('InternalName', 'WABS'),
+                        StringStruct('LegalCopyright', 'Copyright (c) 2026 Winny Mathew Kurian (WiZarD)'),
+                        StringStruct('OriginalFilename', artifact_name),
+                        StringStruct('ProductName', "WABS (WiZarD's Archival and Backup Search)"),
+                        StringStruct('ProductVersion', app_version),
+                    ],
+                )
+            ]),
+            VarFileInfo([VarStruct('Translation', [1033, 1200])]),
+        ],
+    )
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -110,4 +170,5 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=icon_file,
+    version=win_version_info,
 )
